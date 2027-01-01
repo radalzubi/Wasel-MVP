@@ -123,50 +123,7 @@ Verify in Dashboard → Table Editor → `trips` table: `pickup_location` column
 
 **Step 3: Fix the EAS env variable name mismatch**
 
-The driver `eas.json` sets `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` but `driver/lib/supabase.ts` reads `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Every standalone EAS build has a broken Supabase client.
-
-Modify `/Users/radalzubi/Desktop/WASELMVP/driver/eas.json` — in all three `env` blocks (development, preview, production) rename the key:
-
-```json
-"EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_PUBLISHABLE_KEY>"
-```
-
-(The value is the same — it's the same publishable/anon key, just under the correct name.)
-
-Also create `/Users/radalzubi/Desktop/WASELMVP/rider/eas.json` if it does not exist:
-
-```json
-{
-  "cli": { "version": ">= 14.0.0" },
-  "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_PUBLISHABLE_KEY>"
-      }
-    },
-    "preview": {
-      "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_PUBLISHABLE_KEY>"
-      }
-    },
-    "production": {
-      "autoIncrement": true,
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_PUBLISHABLE_KEY>"
-      }
-    }
-  }
-}
-```
+The hardcoded service URLs in the original plan have been retired. Both apps use `EXPO_PUBLIC_SUPABASE_ANON_KEY` for the publishable client key. Follow [the release checklist](../dispatch-release.md#verify-the-mobile-target) to configure the current environment and verify the API before building.
 
 **Step 4: Commit**
 

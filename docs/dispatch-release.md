@@ -22,6 +22,22 @@ bash tests/ride.sh
 4. Recheck preflight. Both guards and both functions must now exist. Wait for PostgREST to refresh its schema cache. Start the new image with explicit allowed web origins, test bypass disabled and the intended waitlist flag. Railway uses `GET /ready`. A 503 keeps the new version out of service. A responder must return 200 with the expected mode before live ride traffic resumes.
 5. Check the native apps using two approved staging accounts. Verify the offer arrives before its 15-second deadline. Close and reopen both apps mid-trip. Confirm that rider and driver recover the same trip, location updates resume and completing it frees the driver. Repeat with an expired offer and a cancellation. Record build identifiers and pass/fail results without personal data.
 
+## Verify the mobile target
+
+The API and mobile clients ship independently. Deploy the compatible API first. In each app’s EAS project, set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_SUPABASE_URL` to the intended HTTPS origins without a path or trailing slash. Supply a Supabase publishable key or legacy anon key as `EXPO_PUBLIC_SUPABASE_ANON_KEY` and a restricted `GOOGLE_MAPS_API_KEY`. The development and preview profiles select their own environments. TestFlight and store builds select production.
+
+With those variables exported, run this from the repository root before starting a release.
+
+```sh
+node scripts/check-mobile.cjs
+```
+
+Both EAS pre-install hooks and the local TestFlight script run [the same check](../scripts/check-mobile.cjs). For local TestFlight, set `API_URL` in the ignored `.ship-secrets` and configure the other variables in the app’s local environment. The script sends no keys and follows no redirects. Both public probes must return HTTP 200 and JSON within five seconds each. The expected status is `ok` on `/health` and `ready` on `/ready`. Both must also report `waitlistMode: false` for a ride build. Set `EXPO_PUBLIC_WAITLIST_MODE=true` only for an intentional waitlist build.
+
+A retired service, wrong mode or unready deployment stops the release. Verify the service owner and the target Supabase project separately. The probes establish availability at build time and cannot verify client key permissions or future uptime. Keep the last working client until a device run passes.
+
+For offline development, use `expo start` or `expo export` with local fixture URLs. These commands skip the release hooks. `node --test scripts/mobile.test.cjs` exercises the guard without live traffic. The backend tests also run the check against the local API before and after dispatch becomes available.
+
 ## Failure and rollback
 
 If 016 fails in its transaction, the database retains the previous schema. Leave booking paused until the failing precondition is understood. If the new API fails after a successful migration, stop its workers, preserve both guards and use a previously verified image compatible with 016. If there is no such image, keep dispatch disabled and use waitlist mode during repair. Returning to the old split-write dispatcher can recreate assignment inconsistencies. Do not drop constraints, rewind live trip data or run two generations of workers together.

@@ -2,7 +2,7 @@
 function checkMobile(env) {
   for (const name of ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_SUPABASE_URL']) {
     const url = URL.parse(env[name]);
-    if (!url || url.protocol !== 'https:' || url.username || url.password ||
+    if (!url || url.protocol !== 'https:' || env[name] !== url.origin ||
         /^(localhost|127\.|0\.0\.0\.0|\[::1\])|\.example\.com$/i.test(url.hostname)) {
       throw new Error(`Set ${name} to the HTTPS service URL before shipping.`);
     }
@@ -29,5 +29,38 @@ function checkMobile(env) {
   if (role !== 'anon') throw new Error('Mobile clients require a Supabase publishable or anon key.');
 }
 
-if (require.main === module) checkMobile(process.env);
-module.exports = { checkMobile };
+// Only the public probes are called. A proxy landing page, a retired host and
+// a deployment waiting for migration 016 must all block a signed release.
+async function verifyApi(origin, waitlist, request = fetch) {
+  for (const [path, status] of [['/health', 'ok'], ['/ready', 'ready']]) {
+    let data;
+    try {
+      const response = await request(origin + path, {
+        redirect: 'error', credentials: 'omit', cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.status === 200) data = await response.json();
+    } catch {
+      throw new Error(`Wasel ${path} did not return a usable response. Check the deployed API.`);
+    }
+    if (data?.status !== status || data.waitlistMode !== waitlist) {
+      throw new Error(`Wasel ${path} failed. Verify the deployment and expected waitlist mode.`);
+    }
+  }
+}
+
+async function verifyRelease(env, request = fetch) {
+  checkMobile(env);
+  const mode = env.EXPO_PUBLIC_WAITLIST_MODE ?? 'false';
+  if (mode !== 'false' && mode !== 'true') throw new Error('Expected true or false for EXPO_PUBLIC_WAITLIST_MODE.');
+  await verifyApi(env.EXPO_PUBLIC_API_URL, mode === 'true', request);
+}
+
+if (require.main === module) {
+  if (process.argv.includes('--local')) require('@expo/env').load(process.cwd());
+  verifyRelease(process.env).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+module.exports = { checkMobile, verifyRelease, verifyApi };

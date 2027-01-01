@@ -7,21 +7,13 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_WAITLIST_MODE": "false"
-      },
-      "node": "24.14.0"
+      "node": "24.14.0",
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_WAITLIST_MODE": "false"
-      },
-      "node": "24.14.0"
+      "node": "24.14.0",
+      "environment": "preview"
     },
     "testflight": {
       "autoIncrement": true,
@@ -29,22 +21,14 @@
       "ios": {
         "simulator": false
       },
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_WAITLIST_MODE": "false"
-      },
-      "node": "24.14.0"
+      "node": "24.14.0",
+      "environment": "production"
     },
     "production": {
       "autoIncrement": true,
       "distribution": "store",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_WAITLIST_MODE": "false"
-      },
-      "node": "24.14.0"
+      "node": "24.14.0",
+      "environment": "production"
     }
   },
   "submit": {

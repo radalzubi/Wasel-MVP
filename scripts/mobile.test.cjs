@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { registerHooks } = require('node:module');
 const { fileURLToPath, pathToFileURL } = require('node:url');
-const { checkMobile } = require('./check-mobile.cjs');
+const { checkMobile, verifyRelease } = require('./check-mobile.cjs');
 
 const valid = {
   EXPO_PUBLIC_API_URL: 'https://api.invalid',
@@ -32,9 +32,8 @@ for (const app of ['rider', 'driver']) {
     assert.equal(pkg.scripts['eas-build-pre-install'], 'node ../scripts/check-mobile.cjs');
     for (const profile of Object.values(require('../' + app + '/eas.json').build)) {
       assert.match(profile.node, /^24\./);
-      assert.equal(profile.env.GOOGLE_MAPS_API_KEY, undefined);
-      assert.equal(profile.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, undefined);
-      checkMobile({ ...valid, ...profile.env });
+      assert.ok(['production', 'development', 'preview'].includes(profile.environment));
+      for (const name of Object.keys(valid)) assert.equal(profile.env?.[name], undefined);
     }
   });
 
@@ -64,3 +63,36 @@ for (const app of ['rider', 'driver']) {
     }
   });
 }
+
+test('release contacts only the selected API probes without sending any keys', async () => {
+  const urls = [];
+  await verifyRelease(valid, async (url, options) => {
+    urls.push(url);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.headers, undefined);
+    assert.equal(options.body, undefined);
+    return Response.json({ status: url.endsWith('/health') ? 'ok' : 'ready', waitlistMode: false });
+  });
+  assert.deepEqual(urls, ['https://api.invalid/health', 'https://api.invalid/ready']);
+});
+
+test('missing origins, retired services, redirects and incorrect modes prevent release', async () => {
+  for (const origin of ['', 'https://api.invalid/?id=1', 'https://api.invalid/staging', 'https://api.invalid/']) {
+    await assert.rejects(verifyRelease({ ...valid, EXPO_PUBLIC_API_URL: origin }, assert.fail), /HTTPS/);
+  }
+  for (const response of [
+    () => new Response('Application not found', { status: 404 }),
+    () => new Response('Maintenance', { status: 503 }),
+    () => new Response('<html>Welcome</html>'),
+    () => Response.redirect('https://other.invalid'),
+    () => Response.json({ status: 'ok', waitlistMode: true }),
+    () => { throw new Error('connection unavailable'); },
+  ]) {
+    await assert.rejects(verifyRelease(valid, response), /health/);
+  }
+  await assert.rejects(
+    verifyRelease(valid, () => Response.json({ status: 'ok', waitlistMode: false })),
+    /ready/,
+  );
+});
