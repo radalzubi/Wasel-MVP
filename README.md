@@ -150,7 +150,7 @@ npm run backend:build  # compile the backend to backend/dist
 
 For a native build, run `npm run ios` or `npm run android` from inside `rider/` or `driver/`.
 
-[CI](.github/workflows/ci.yml) tests the ride lifecycle, checks production dependencies, compiles TypeScript, builds the website and probes the Docker image. It exports four Hermes bundles, one per app and platform, with local fixture URLs. This checks the JavaScript that ships to iOS and Android. Signing, maps, location permissions, notifications and reconnects still require a device run.
+[CI](.github/workflows/ci.yml) tests the ride lifecycle, audits runtime and build dependencies, compiles TypeScript, builds the website and probes the Docker image. It exports four Hermes bundles, one per app and platform, with local fixture URLs. This checks the JavaScript that ships to iOS and Android. Signing, maps, location permissions, notifications and reconnects still require a device run.
 
 For a local check of Arabic deep links, the production build guard and TypeScript:
 

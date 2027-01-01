@@ -23,7 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts
-      - run: npm audit --omit=dev
+      - run: npm audit --include=dev
       - run: npx tsc --noEmit
       - run: npm test
       - name: Exercise dispatch in disposable PostgreSQL with two workers
@@ -41,7 +41,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm audit --omit=dev
+      - run: npm audit --include=dev
       - run: node --test scripts/mobile.test.cjs
       - run: npx tsc --noEmit -p packages/shared
       - run: npx tsc --noEmit -p rider
@@ -72,7 +72,7 @@ jobs:
           cache: npm
           cache-dependency-path: website-v2/package-lock.json
       - run: npm ci
-      - run: npm audit --omit=dev
+      - run: npm audit --include=dev
       - run: npm run build
 
   docker:
