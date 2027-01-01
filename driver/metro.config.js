@@ -37,6 +37,12 @@ const SINGLETON_MODULES = [
 ];
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    moduleName === 'decode-uri-component' &&
+    context.originModulePath.endsWith(path.join('query-string', 'index.js'))
+  ) {
+    return { type: 'sourceFile', filePath: path.join(workspaceRoot, 'packages/shared/compat/decode-query.cjs') };
+  }
   if (SINGLETON_MODULES.includes(moduleName)) {
     const pkgRoot = moduleName.split('/')[0];
     const candidatePkgJson = path.join(workspaceRoot, 'node_modules', pkgRoot, 'package.json');

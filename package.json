@@ -7,10 +7,10 @@
     "driver"
   ],
   "engines": {
-    "node": ">=20.0.0 <21.0.0"
+    "node": ">=24 <25"
   },
   "scripts": {
-    "preinstall": "node -e \"var m=+process.versions.node.split('.')[0]; if (m!==20) { console.error('Wasel MVP requires Node 20.x exactly. You are on '+process.version+'. See .nvmrc. Run: nvm use'); process.exit(1); }\"",
+    "preinstall": "node -e \"var m=+process.versions.node.split('.')[0]; if (m!==24) { console.error('Wasel MVP requires Node 24.x exactly. You are on '+process.version+'. See .nvmrc. Run: nvm use'); process.exit(1); }\"",
     "rider": "npm start --workspace=rider",
     "driver": "npm start --workspace=driver",
     "backend:dev": "npm --prefix backend run dev",
@@ -23,6 +23,29 @@
   },
   "overrides": {
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "tar@7": "8.2.4",
+    "glob@13": "15.0.21",
+    "minimatch@9": "11.0.33",
+    "minimatch@10": "11.0.33",
+    "postcss@8": "8.5.35",
+    "expo-router": {
+      "semver": "7.8.6"
+    },
+    "metro@0.83": "0.83.8",
+    "decode-uri-component": "0.5.1",
+    "metro-babel-transformer@0.83": "0.83.8",
+    "metro-cache@0.83": "0.83.8",
+    "metro-cache-key@0.83": "0.83.8",
+    "metro-config@0.83": "0.83.8",
+    "metro-core@0.83": "0.83.8",
+    "metro-file-map@0.83": "0.83.8",
+    "metro-minify-terser@0.83": "0.83.8",
+    "metro-resolver@0.83": "0.83.8",
+    "metro-runtime@0.83": "0.83.8",
+    "metro-source-map@0.83": "0.83.8",
+    "metro-symbolicate@0.83": "0.83.8",
+    "metro-transform-plugins@0.83": "0.83.8",
+    "metro-transform-worker@0.83": "0.83.8"
   }
 }

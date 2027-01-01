@@ -106,7 +106,7 @@ The apps call the backend for anything with business logic (auth, trip creation,
 | --- | --- |
 | Mobile apps | Expo SDK 54, React Native 0.81, React 19, Expo Router, react-native-maps |
 | Shared code | npm workspace `@wasel/shared` (TypeScript) |
-| Backend | Node 20, Express 4, TypeScript, Zod, Helmet, express-rate-limit |
+| Backend | Node 24, Express 4, TypeScript, Zod, Helmet, express-rate-limit |
 | Data and auth | Supabase (Postgres, phone OTP auth, Realtime, RLS) |
 | External APIs | Google Directions, Google Places, Expo Push, OpenStreetMap Nominatim |
 | Builds and deploy | EAS Build, local TestFlight script, Docker, Railway |
@@ -129,12 +129,12 @@ The apps call the backend for anything with business logic (auth, trip creation,
 
 ## Local development
 
-Requirements: Node 20.x exactly (see `.nvmrc`; the root `preinstall` script enforces it), npm, and a Supabase project. Native map features generally need a development build rather than Expo Go.
+Requirements: Node 24.x exactly (see `.nvmrc`; the root `preinstall` script enforces it), npm, and a Supabase project. Native map features generally need a development build rather than Expo Go.
 
 ```bash
 nvm use
-npm install                          # installs the root workspaces: rider, driver, packages/*
-npm --prefix backend install         # the backend is not part of the root workspaces
+npm ci                               # rider, driver and packages/*
+npm --prefix backend ci              # backend has its own lockfile
 ```
 
 1. Create a Supabase project and apply `backend/supabase/migrations/001` to `016` in order (Supabase SQL editor or CLI). **Apply 016 before starting the updated backend.** If an existing installation has multiple pending offers per trip, review those rows before creating the unique index.
@@ -150,12 +150,17 @@ npm run backend:build  # compile the backend to backend/dist
 
 For a native build, run `npm run ios` or `npm run android` from inside `rider/` or `driver/`.
 
-CI (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request. It typechecks the backend, both apps and `packages/shared`, builds `website-v2`, and builds the backend Docker image and checks `/health`. To run the typechecks locally:
+[CI](.github/workflows/ci.yml) tests the ride lifecycle, checks production dependencies, compiles TypeScript, builds the website and probes the Docker image. It exports four Hermes bundles, one per app and platform, with local fixture URLs. This checks the JavaScript that ships to iOS and Android. Signing, maps, location permissions, notifications and reconnects still require a device run.
+
+For a local check of Arabic deep links, the production build guard and TypeScript:
 
 ```bash
+node --test scripts/mobile.test.cjs
 npx tsc --noEmit -p packages/shared && npx tsc --noEmit -p rider && npx tsc --noEmit -p driver
 (cd backend && npx tsc --noEmit)
 ```
+
+The mobile workspace stays on Expo SDK 54 with its current native architecture. Keep the Metro packages on the same patch release. Expo Router still uses a CommonJS query parser, so the [decoder adapter](packages/shared/compat/decode-query.cjs) exposes the patched URI decoder’s default export just for that import. Recheck this when upgrading Expo Router.
 
 ### Configuration
 
@@ -184,7 +189,7 @@ The Google Directions and Places keys are optional. Without them, `/api/trips/es
 ## Deployment
 
 - **Backend:** the root `Dockerfile` builds only `backend/` on `node:24-alpine`. A build stage compiles TypeScript, and the runtime stage installs production dependencies only and runs `node dist/index.js` as the non-root `node` user. `railway.toml` points Railway at that Dockerfile with a `/ready` check and restart-on-failure. `backend/railway.toml` is a Nixpacks alternative for a service rooted in `backend/`. Set the backend variables above in the Railway dashboard.
-- **Mobile builds:** each app has an `eas.json` with `development`, `preview`, `testflight` and `production` profiles. `app.config.js` reads `GOOGLE_MAPS_API_KEY` at build time; supply it as an EAS secret.
+- **Mobile builds:** supply `GOOGLE_MAPS_API_KEY` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in the selected EAS environment for each app. Use a restricted Maps key and a Supabase publishable key or legacy anon key. [The build guard](scripts/check-mobile.cjs) runs before dependency installation and rejects missing keys, placeholders and privileged Supabase keys. Both keys end up on the device. Verify Maps key rotation before distributing a build.
 - **TestFlight without EAS credits:** `./ship.sh rider` or `./ship.sh driver` builds on a Mac and uploads to TestFlight. Copy `.ship-secrets.example` to `.ship-secrets` (gitignored); it needs `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `API_URL`.
 - **Pitch deck:** pushes to `main` publish `pitchdeck/` to GitHub Pages once Pages is enabled for the repo (Settings → Pages → Source: GitHub Actions). Until then the workflow skips the deploy and leaves a notice saying so.
 

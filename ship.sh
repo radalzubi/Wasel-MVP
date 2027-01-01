@@ -65,7 +65,10 @@ echo ""
 # ── Step 1: Expo prebuild ──────────────────────────────────────────────────────
 echo "▶ Step 1/5 — Expo prebuild (generates native iOS project)"
 cd "$APP_DIR"
-EXPO_PUBLIC_API_URL="$API_URL" npx expo prebuild --platform ios --clean
+# Carry the same URL through prebuild and the archive's JS bundle step.
+export EXPO_PUBLIC_API_URL="$API_URL"
+NODE_ENV=production node -e 'require("@expo/env").load(process.cwd()); require("../scripts/check-mobile.cjs").checkMobile(process.env)'
+npx expo prebuild --platform ios --clean
 echo "   ✓ Done"
 
 # ── Step 2: Pod install ────────────────────────────────────────────────────────

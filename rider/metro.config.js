@@ -57,6 +57,12 @@ const SINGLETON_MODULES = [
 // flow — if workspace-root really has no copy, we fall through to default
 // traversal, which handles the rare case where npm didn't hoist.
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    moduleName === 'decode-uri-component' &&
+    context.originModulePath.endsWith(path.join('query-string', 'index.js'))
+  ) {
+    return { type: 'sourceFile', filePath: path.join(workspaceRoot, 'packages/shared/compat/decode-query.cjs') };
+  }
   if (SINGLETON_MODULES.includes(moduleName)) {
     // Only the package-root portion of a subpath module is checked on disk
     // (e.g. for "react/jsx-runtime" we check node_modules/react/package.json).

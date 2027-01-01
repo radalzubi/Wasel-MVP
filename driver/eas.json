@@ -10,18 +10,18 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
         "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_ANON_KEY>",
         "EXPO_PUBLIC_WAITLIST_MODE": "false"
-      }
+      },
+      "node": "24.14.0"
     },
     "preview": {
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
         "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_ANON_KEY>",
         "EXPO_PUBLIC_WAITLIST_MODE": "false"
-      }
+      },
+      "node": "24.14.0"
     },
     "testflight": {
       "autoIncrement": true,
@@ -32,10 +32,9 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
         "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_ANON_KEY>",
-        "EXPO_PUBLIC_WAITLIST_MODE": "false",
-        "GOOGLE_MAPS_API_KEY": "<GOOGLE_MAPS_API_KEY>"
-      }
+        "EXPO_PUBLIC_WAITLIST_MODE": "false"
+      },
+      "node": "24.14.0"
     },
     "production": {
       "autoIncrement": true,
@@ -43,23 +42,20 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://wasel-mvp-production.up.railway.app",
         "EXPO_PUBLIC_SUPABASE_URL": "https://javvotaghswskyuzrgwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<SUPABASE_ANON_KEY>",
-        "EXPO_PUBLIC_WAITLIST_MODE": "false",
-        "GOOGLE_MAPS_API_KEY": "<GOOGLE_MAPS_API_KEY>"
-      }
+        "EXPO_PUBLIC_WAITLIST_MODE": "false"
+      },
+      "node": "24.14.0"
     }
   },
   "submit": {
     "testflight": {
       "ios": {
-        "appleId": "apple-id@example.com",
         "ascAppId": "6762637977",
         "appleTeamId": "6JKS4T2LPQ"
       }
     },
     "production": {
       "ios": {
-        "appleId": "apple-id@example.com",
         "ascAppId": "6762637977",
         "appleTeamId": "6JKS4T2LPQ"
       }

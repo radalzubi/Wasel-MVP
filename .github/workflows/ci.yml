@@ -32,7 +32,7 @@ jobs:
         run: bash tests/ride.sh
 
   apps:
-    name: Rider, driver and shared typecheck
+    name: Rider and driver release bundles
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -41,9 +41,22 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev
+      - run: node --test scripts/mobile.test.cjs
       - run: npx tsc --noEmit -p packages/shared
       - run: npx tsc --noEmit -p rider
       - run: npx tsc --noEmit -p driver
+      - name: Export both apps for iOS and Android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: example-key
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:3001
+          EXPO_OFFLINE: "1"
+          EXPO_NO_TELEMETRY: "1"
+        run: |
+          for app in rider driver; do
+            (cd "$app" && ../node_modules/.bin/expo export --platform ios --platform android --max-workers 2 --output-dir "$RUNNER_TEMP/wasel-$app")
+          done
 
   website:
     name: Website build
@@ -59,6 +72,7 @@ jobs:
           cache: npm
           cache-dependency-path: website-v2/package-lock.json
       - run: npm ci
+      - run: npm audit --omit=dev
       - run: npm run build
 
   docker:
