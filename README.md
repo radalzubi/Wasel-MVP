@@ -1,26 +1,34 @@
-# Wasel
+# Wasel · واصل
+
+I built two bilingual ride-hailing apps for Jordan. Riders request a trip in Arabic or English. Drivers get **15 seconds** to accept an offer. The dispatch server decides who sees it first.
+
+[Walk through dispatch](https://radalzubi.github.io/radalzubi/wasel/index.html) · [Rider app](rider/) · [Driver app](driver/) · [TypeScript backend](backend/src/dispatch/engine.ts)
+
+<p align="center">
+  <a href="pitchdeck/IMG_8981.PNG"><img src="https://raw.githubusercontent.com/radalzubi/radalzubi/f9419f2330077756e1fccfd6f453754a44cd1810/showcase/wasel-rider.jpg" width="30%" alt="Rider choosing a destination on the Amman map"></a>
+  <a href="pitchdeck/IMG_8984.PNG"><img src="https://raw.githubusercontent.com/radalzubi/radalzubi/f9419f2330077756e1fccfd6f453754a44cd1810/showcase/wasel-offer.jpg" width="30%" alt="Driver reviewing a timed offer with Accept and Decline controls"></a>
+  <a href="pitchdeck/IMG_8982.PNG"><img src="https://raw.githubusercontent.com/radalzubi/radalzubi/f9419f2330077756e1fccfd6f453754a44cd1810/showcase/wasel-trip.jpg" width="30%" alt="Rider tracking a test driver on the way to pickup"></a>
+</p>
+
+*From left to right, destination search, driver offer and pickup tracking. These screens come from separate test rides in Amman. Select a screen for the original image.*
+
+## Who gets the first offer?
+
+A Silver driver is 1.4 km away. A Gold driver is 3 km away. Both have the same activity, idle time and rating. **Gold wins, 0.725 to 0.685.** The subscription tier changes both the search radius and the score. Its extra weight more than offsets the distance. The rider may wait longer because the algorithm uses distance without traffic estimates.
+
+[Compare the weights](https://radalzubi.github.io/radalzubi/wasel/index.html#ranking) · [Read the scoring function](backend/src/dispatch/scoring.ts#L22-L52) · [Check eligibility](backend/src/dispatch/engine.ts#L61-L140)
+
+## What survives a restart?
+
+The server stores offers in Postgres. [Marking an offer expired and cancelling its trip](backend/src/dispatch/engine.ts#L376-L430) are separate writes. A crash between them can leave a trip looking for a driver after its fifth offer. [Replay the sixth-offer case](https://radalzubi.github.io/radalzubi/wasel/index.html#fifth) or [trace two workers trying to dispatch the same trip](https://radalzubi.github.io/radalzubi/wasel/index.html#race).
+
+I built the rider and driver apps in Expo and React Native with right-to-left layouts, the Node.js backend, and the Supabase integration. Realtime subscriptions update trips, offers and driver locations. This is a subscription-based MVP. `WAITLIST_MODE` supports a waitlist before launch.
 
 [![CI](https://github.com/radalzubi/Wasel-MVP/actions/workflows/ci.yml/badge.svg)](https://github.com/radalzubi/Wasel-MVP/actions/workflows/ci.yml)
 
-**A rider app, driver app and dispatch backend for subscription-based ride-hailing in Jordan.**
+[CI](.github/workflows/ci.yml) checks types, builds the website and container, and smoke-tests backend health. A full ride across two devices still needs separate testing.
 
-Built by [Rad AlZubi](https://github.com/radalzubi). I implemented both mobile apps, the backend, dispatch logic, data integration and supporting web surfaces.
-
-- **Product:** bilingual Arabic/English ride requests, driver offers, trip tracking and ratings.
-- **Engineering:** weighted driver selection, a trip state machine, server-calculated fares and persisted dispatch retries.
-- **Stage:** mobile MVP. This repository demonstrates implementation; it does not establish a commercially operating fleet.
-- **Verification:** CI checks app/backend types, builds the website and container, and smoke-tests backend health. These checks are narrower than a complete live ride test.
-
-**Inspect the implementation:** [dispatch engine](backend/src/dispatch/engine.ts) · [driver scoring](backend/src/dispatch/scoring.ts) · [rider app](rider/) · [driver app](driver/) · [CI](.github/workflows/ci.yml)
-
-**Related work:** [business simulation](https://github.com/radalzubi/wasel-sim) · [earlier prototype](https://github.com/radalzubi/wasel-prototype)
-
----
-
-
-Wasel (واصل) is a ride-hailing MVP built for Jordan and the wider MENA region. This monorepo contains two Expo / React Native mobile apps (one for riders, one for drivers), a Node/TypeScript backend that handles authentication, fare estimates and driver dispatch, and the supporting Supabase schema, marketing sites and pitch deck. Both apps are bilingual (English and Arabic, with right-to-left layout) and use Supabase Realtime to keep trips, offers and driver locations live.
-
-The project is an MVP in active development. A `WAITLIST_MODE` flag lets the backend and apps run in waitlist-only mode before launch.
+[Market simulation](https://github.com/radalzubi/wasel-sim) · [Earlier prototype](https://github.com/radalzubi/wasel-prototype) · [Rad AlZubi](https://github.com/radalzubi)
 
 ## Features
 
@@ -42,7 +50,7 @@ The project is an MVP in active development. A `WAITLIST_MODE` flag lets the bac
 - Earnings screen with trip count, total and daily earnings, and average rating
 
 **Dispatch and matching (`backend/src/dispatch/`)**
-- One offer at a time: the best-scoring available driver gets a 15-second offer; on decline or timeout the next driver is tried, up to 5 rounds, after which the trip is cancelled
+- The highest-ranked eligible driver gets a 15-second offer. Declines and timeouts can trigger another search. The normal expiry path cancels after five offers, with the recovery exception described above.
 - Driver score = 0.35 proximity + 0.25 subscription tier + 0.15 activity + 0.10 idle time + 0.15 rating
 - Subscription tier sets the dispatch radius: 5 km (standard), 7 km (Silver), 10 km (Gold), 15 km (Platinum)
 - Retries are driven by a database-backed poller (every 5 seconds) rather than in-memory timers, so a restart does not lose in-flight trips
