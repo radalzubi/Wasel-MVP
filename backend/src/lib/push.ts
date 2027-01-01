@@ -30,7 +30,7 @@ export async function sendPush(
 ): Promise<void> {
   if (!token) return;
   if (!isExpoPushToken(token)) {
-    console.warn('[push] invalid Expo push token, skipping:', token);
+    console.warn('[push] invalid Expo push token, skipping');
     return;
   }
 

@@ -27,31 +27,46 @@ if (process.env.NODE_ENV === 'production' && process.env.TEST_BYPASS_ENABLED ===
   process.exit(1);
 }
 
+import { monitorReadiness } from './lib/readiness';
+import { startDispatchPoller, startDataCleanupJob } from './dispatch/engine';
+
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = Number(process.env.PORT ?? 3001);
 
 // Security middleware
 app.use(helmet());
-// In production ALLOWED_ORIGINS should be set to a comma-separated list of
-// allowed origins (e.g. "https://app.wasel.jo,https://rider.wasel.jo").
-// Falling back to '*' is acceptable for a mobile-app-only API (no cookies),
-// but should be tightened once domains are finalised.
-const allowedOrigins = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
-  : (() => {
-      if (process.env.NODE_ENV === 'production') {
-        console.error('[SECURITY] ALLOWED_ORIGINS is not set in production — CORS is open to all origins. Set this variable immediately.');
-      } else {
-        console.warn('[SECURITY] ALLOWED_ORIGINS is not set — CORS is open to all origins (*). Set this variable in production.');
-      }
-      return '*';
-    })();
+const origins = (process.env.ALLOWED_ORIGINS || '').split(',').map(o => o.trim()).filter(Boolean);
+if (process.env.NODE_ENV === 'production' && (!origins.length || origins.includes('*'))) {
+  console.error('[FATAL] Set ALLOWED_ORIGINS to the explicit web origins for this deployment.');
+  process.exit(1);
+}
+const allowedOrigins = origins.length ? origins : '*';
 
 app.use(cors({
   origin: allowedOrigins,
   methods: ['GET', 'POST', 'PATCH'],
 }));
 app.use(express.json({ limit: '10kb' }));
+
+const WAITLIST_MODE = process.env.WAITLIST_MODE === 'true';
+const readiness = monitorReadiness(WAITLIST_MODE, () => {
+  const poller = startDispatchPoller();
+  const cleanup = startDataCleanupJob();
+  return () => {
+    clearInterval(poller);
+    clearInterval(cleanup);
+  };
+});
+
+// Both checks are local reads. A busy API must not starve a deployment probe.
+app.get('/health', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ status: 'ok', waitlistMode: WAITLIST_MODE });
+});
+app.get('/ready', (_req, res) => {
+  const ok = readiness.ready();
+  res.set('Cache-Control', 'no-store').status(ok ? 200 : 503)
+    .json({ status: ok ? 'ready' : 'unavailable', waitlistMode: WAITLIST_MODE });
+});
 
 // Global rate limit: 100 req/min per IP
 app.use(rateLimit({
@@ -69,9 +84,6 @@ export const otpLimiter = rateLimit({
   message: { error: 'Too many OTP requests. Try again in 15 minutes.' },
 });
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', waitlistMode: process.env.WAITLIST_MODE === 'true' });
-});
 
 // ----------------------------------------------------------------
 // P3: Backend waitlist-mode enforcement
@@ -89,7 +101,6 @@ app.get('/health', (_req, res) => {
 // Blocked (503) in waitlist mode:
 //   /api/auth/*  /api/trips/*  /api/drivers/*  /api/riders/*  /api/explore/*
 // ----------------------------------------------------------------
-const WAITLIST_MODE = process.env.WAITLIST_MODE === 'true';
 
 if (WAITLIST_MODE) {
   console.log('[waitlist] WAITLIST_MODE=true — operational endpoints blocked');
@@ -102,6 +113,15 @@ if (WAITLIST_MODE) {
     },
   );
 }
+
+// Do not accept ride requests during a failed upgrade. The waitlist deployment
+// has its own (read-only) readiness probe and never starts dispatch workers.
+app.use('/api', (_req, res, next) => {
+  if (!readiness.ready()) {
+    return res.set('Retry-After', '3').status(503).json({ error: 'Service temporarily unavailable' });
+  }
+  next();
+});
 
 // Routes
 import waitlistRouter  from './routes/waitlist';
@@ -123,32 +143,20 @@ app.use('/api/riders',  ridersRouter);
 app.use('/api/explore', exploreRouter);
 
 // ----------------------------------------------------------------
-// Poll pending trips every five seconds. Migration 016 serializes expiry,
-// assignment and acceptance on the trip row, including across server restarts.
-import { startDispatchPoller, startDataCleanupJob } from './dispatch/engine';
-
-app.listen(PORT, () => {
-  console.log(`Wasel backend running on port ${PORT}`);
+const server = app.listen(PORT, process.env.BIND_ADDRESS || '0.0.0.0', () => {
+  const address = server.address();
+  if (address && typeof address === 'object') console.log(`Wasel backend running on port ${address.port}`);
   console.log(`Waitlist mode: ${WAITLIST_MODE}`);
-  console.log(`Environment: ${process.env.NODE_ENV ?? 'unset'}`);
-
-  if (!WAITLIST_MODE) {
-    const pollerHandle  = startDispatchPoller();
-    const cleanupHandle = startDataCleanupJob();
-    console.log('[dispatch] Poller started (interval: 5s)');
-    console.log('[cleanup]  Data cleanup job started (interval: 30min)');
-
-    // Graceful shutdown: clear both intervals so in-flight DB operations
-    // can finish before the process exits (avoids partial deletes).
-    function shutdown(signal: string) {
-      clearInterval(pollerHandle);
-      clearInterval(cleanupHandle);
-      console.log(`[shutdown] Poller + cleanup stopped (${signal})`);
-      process.exit(0);
-    }
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-    process.on('SIGINT',  () => shutdown('SIGINT'));
-  }
 });
+
+// Drain outstanding HTTP calls in both modes. Bound the drain if an upstream
+// request is stuck. Background job recovery uses the database on restart.
+function shutdown() {
+  readiness.stop();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 
 export default app;

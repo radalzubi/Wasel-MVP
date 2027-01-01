@@ -135,6 +135,11 @@ router.post('/', requireAuth, requireRider, async (req: AuthRequest, res) => {
     .select('id')
     .single();
 
+  // Concurrent taps can pass the count check together. The unique index
+  // added in 010 is the final authority on one open ride per rider.
+  if (error?.code === '23505' && error.message.includes('one_active_trip_per_rider')) {
+    return res.status(409).json({ error: 'You already have an active trip in progress.' });
+  }
   if (error || !trip) {
     console.error('[trips POST] insert failed:', error?.message);
     return res.status(500).json({ error: 'Failed to create trip' });

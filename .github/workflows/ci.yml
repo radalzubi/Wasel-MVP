@@ -19,14 +19,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev
       - run: npx tsc --noEmit
       - run: npm test
       - name: Exercise dispatch in disposable PostgreSQL with two workers
         run: bash tests/dispatch.sh
+      - name: Rehearse the migration and ride lifecycle with PostGIS and PostgREST
+        run: bash tests/ride.sh
 
   apps:
     name: Rider, driver and shared typecheck

@@ -1,7 +1,7 @@
 # Builds and runs the backend only (see railway.toml).
 
 # Build stage: needs devDependencies for tsc.
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY backend/package*.json ./
@@ -11,7 +11,7 @@ COPY backend/ ./
 RUN npm run build
 
 # Runtime stage: production dependencies and compiled output only.
-FROM node:20-alpine
+FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 

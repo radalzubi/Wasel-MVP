@@ -30,13 +30,19 @@ I built the rider and driver apps in Expo and React Native with right-to-left la
 
 [![CI](https://github.com/radalzubi/Wasel-MVP/actions/workflows/ci.yml/badge.svg)](https://github.com/radalzubi/Wasel-MVP/actions/workflows/ci.yml)
 
-[CI](.github/workflows/ci.yml) checks types, tests scoring and dispatch, builds the website and container, and smoke-tests backend health. A full ride across two devices still needs separate testing.
+## What if a rider taps twice?
+
+Two requests can both read an empty trip list. [The database](backend/supabase/migrations/010_schema_fixes.sql) accepts one trip. The API returns 409 for the other so the rider can recover the existing request. [The HTTP test](backend/tests/ride.integration.js) forces both reads to finish before either insert. It then follows the driver and rider through acceptance, pickup and completion.
+
+[Run the ride and rehearse the upgrade](docs/dispatch-release.md) · [Readiness probe](backend/src/lib/readiness.ts) · [CI checks](.github/workflows/ci.yml)
+
+The rehearsal uses a disposable PostGIS database and two synthetic identities. Testing notifications, Realtime delivery and app restarts on two physical devices remains a separate release step.
 
 [Market simulation](https://github.com/radalzubi/wasel-sim) · [Earlier prototype](https://github.com/radalzubi/wasel-prototype) · [Rad AlZubi](https://github.com/radalzubi)
 
 ## Reproduce the dispatch checks
 
-From the repository root, with Node 20+ and local PostgreSQL server and client tools installed, run these commands as a non-root user.
+From the repository root, with Node 24 and local PostgreSQL server and client tools installed, run these commands as a non-root user.
 
 ```sh
 cd backend
@@ -167,6 +173,7 @@ The Google Directions and Places keys are optional. Without them, `/api/trips/es
 | Route group | Purpose |
 | --- | --- |
 | `/health` | Liveness check and waitlist-mode flag |
+| `/ready` | 200 when dependencies for the selected mode respond, otherwise 503 |
 | `/api/waitlist` | Waitlist sign-up and count (the only data routes open in waitlist mode) |
 | `/api/auth` | Send and verify OTP, role assignment |
 | `/api/trips` | Estimate, create, accept, decline, status transitions, active/pending lookup, contact, rating |
@@ -176,13 +183,14 @@ The Google Directions and Places keys are optional. Without them, `/api/trips/es
 
 ## Deployment
 
-- **Backend:** the root `Dockerfile` builds only `backend/` on `node:20-alpine`. A build stage compiles TypeScript, and the runtime stage installs production dependencies only and runs `node dist/index.js` as the non-root `node` user. `railway.toml` points Railway at that Dockerfile with a `/health` check and restart-on-failure; `backend/railway.toml` is a Nixpacks alternative for a service rooted in `backend/`. Set the backend variables above in the Railway dashboard.
+- **Backend:** the root `Dockerfile` builds only `backend/` on `node:24-alpine`. A build stage compiles TypeScript, and the runtime stage installs production dependencies only and runs `node dist/index.js` as the non-root `node` user. `railway.toml` points Railway at that Dockerfile with a `/ready` check and restart-on-failure. `backend/railway.toml` is a Nixpacks alternative for a service rooted in `backend/`. Set the backend variables above in the Railway dashboard.
 - **Mobile builds:** each app has an `eas.json` with `development`, `preview`, `testflight` and `production` profiles. `app.config.js` reads `GOOGLE_MAPS_API_KEY` at build time; supply it as an EAS secret.
 - **TestFlight without EAS credits:** `./ship.sh rider` or `./ship.sh driver` builds on a Mac and uploads to TestFlight. Copy `.ship-secrets.example` to `.ship-secrets` (gitignored); it needs `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `API_URL`.
 - **Pitch deck:** pushes to `main` publish `pitchdeck/` to GitHub Pages once Pages is enabled for the repo (Settings → Pages → Source: GitHub Actions). Until then the workflow skips the deploy and leaves a notice saying so.
 
 ## Security notes
 
+- Production requires `ALLOWED_ORIGINS` with explicit web origins.
 - The backend refuses to start if `NODE_ENV=production` and `TEST_BYPASS_ENABLED=true`. That flag enables test logins, auto-approval of drivers and an unlimited dispatch radius, so it is for local development only.
 - Global and per-route rate limits, per-phone OTP throttling, Helmet, request-size limits, and Zod validation on request bodies and queries.
 - Row-level security on Supabase tables; waitlist-membership columns are not writable by clients.
