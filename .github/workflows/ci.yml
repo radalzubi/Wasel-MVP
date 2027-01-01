@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend typecheck
+    name: Backend typecheck and dispatch tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,6 +24,9 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit
+      - run: npm test
+      - name: Exercise dispatch in disposable PostgreSQL with two workers
+        run: bash tests/dispatch.sh
 
   apps:
     name: Rider, driver and shared typecheck

@@ -2,7 +2,7 @@
 
 I built two bilingual ride-hailing apps for Jordan. Riders request a trip in Arabic or English. Drivers get **15 seconds** to accept an offer. The dispatch server decides who sees it first.
 
-[Walk through dispatch](https://radalzubi.github.io/radalzubi/wasel/index.html) · [Rider app](rider/) · [Driver app](driver/) · [TypeScript backend](backend/src/dispatch/engine.ts)
+[Watch the dispatch walkthrough](https://radalzubi.github.io/radalzubi/previews/?project=wasel) · [Explore dispatch](https://radalzubi.github.io/radalzubi/wasel/index.html) · [Rider app](rider/) · [Driver app](driver/) · [TypeScript backend](backend/src/dispatch/engine.ts)
 
 <p align="center">
   <a href="pitchdeck/IMG_8981.PNG"><img src="https://raw.githubusercontent.com/radalzubi/radalzubi/f9419f2330077756e1fccfd6f453754a44cd1810/showcase/wasel-rider.jpg" width="30%" alt="Rider choosing a destination on the Amman map"></a>
@@ -14,21 +14,38 @@ I built two bilingual ride-hailing apps for Jordan. Riders request a trip in Ara
 
 ## Who gets the first offer?
 
-A Silver driver is 1.4 km away. A Gold driver is 3 km away. Both have the same activity, idle time and rating. **Gold wins, 0.725 to 0.685.** The subscription tier changes both the search radius and the score. Its extra weight more than offsets the distance. The rider may wait longer because the algorithm uses distance without traffic estimates.
+A Silver driver is 1.4 km away. A Gold driver is 3 km away. Both have 0.5 activity, 24 minutes idle and a five-star rating. **Gold wins, 0.725 to 0.685.** The subscription tier changes both the search radius and the score. Its extra weight more than offsets the distance. The rider may wait longer because the algorithm uses distance without traffic estimates.
 
-[Compare the weights](https://radalzubi.github.io/radalzubi/wasel/index.html#ranking) · [Read the scoring function](backend/src/dispatch/scoring.ts#L22-L52) · [Check eligibility](backend/src/dispatch/engine.ts#L61-L140)
+[Compare the weights](https://radalzubi.github.io/radalzubi/wasel/index.html#ranking) · [Read the scoring function](backend/src/dispatch/scoring.ts) · [Check eligibility](backend/src/dispatch/engine.ts)
 
 ## What survives a restart?
 
-The server stores offers in Postgres. [Marking an offer expired and cancelling its trip](backend/src/dispatch/engine.ts#L376-L430) are separate writes. A crash between them can leave a trip looking for a driver after its fifth offer. [Replay the sixth-offer case](https://radalzubi.github.io/radalzubi/wasel/index.html#fifth) or [trace two workers trying to dispatch the same trip](https://radalzubi.github.io/radalzubi/wasel/index.html#race).
+A driver declines the fifth offer. The server restarts before it can cancel the request. On the next poll, Postgres counts the five stored offers and closes the trip. A fifth offer that's still pending keeps its full 15 seconds.
+
+Two workers can rank drivers at the same time. [Migration 016](backend/supabase/migrations/016_dispatch.sql) locks the trip, rechecks its state and commits the driver assignment and offer together. A second worker sees the pending offer and stops. Acceptance takes the same lock.
+
+[Replay the original failure](https://radalzubi.github.io/radalzubi/wasel/index.html#fifth) · [Inspect the regression cases](backend/tests/dispatch.sql) · [Run the two-worker test](backend/tests/dispatch.sh)
 
 I built the rider and driver apps in Expo and React Native with right-to-left layouts, the Node.js backend, and the Supabase integration. Realtime subscriptions update trips, offers and driver locations. This is a subscription-based MVP. `WAITLIST_MODE` supports a waitlist before launch.
 
 [![CI](https://github.com/radalzubi/Wasel-MVP/actions/workflows/ci.yml/badge.svg)](https://github.com/radalzubi/Wasel-MVP/actions/workflows/ci.yml)
 
-[CI](.github/workflows/ci.yml) checks types, builds the website and container, and smoke-tests backend health. A full ride across two devices still needs separate testing.
+[CI](.github/workflows/ci.yml) checks types, tests scoring and dispatch, builds the website and container, and smoke-tests backend health. A full ride across two devices still needs separate testing.
 
 [Market simulation](https://github.com/radalzubi/wasel-sim) · [Earlier prototype](https://github.com/radalzubi/wasel-prototype) · [Rad AlZubi](https://github.com/radalzubi)
+
+## Reproduce the dispatch checks
+
+From the repository root, with Node 20+ and local PostgreSQL server and client tools installed, run these commands as a non-root user.
+
+```sh
+cd backend
+npm ci --ignore-scripts
+npm test
+bash tests/dispatch.sh
+```
+
+The database test creates a temporary cluster accessible only by Unix socket. It runs the migration on a minimal schema, forces an insert failure to check rollback and waits for a second session to block on the first. It needs no Supabase project. Realtime delivery, push notifications and device behavior are outside this test.
 
 ## Features
 
@@ -50,7 +67,7 @@ I built the rider and driver apps in Expo and React Native with right-to-left la
 - Earnings screen with trip count, total and daily earnings, and average rating
 
 **Dispatch and matching (`backend/src/dispatch/`)**
-- The highest-ranked eligible driver gets a 15-second offer. Declines and timeouts can trigger another search. The normal expiry path cancels after five offers, with the recovery exception described above.
+- The highest-ranked eligible driver gets a 15-second offer. Declines and timeouts can trigger another search. After five unsuccessful offers, the server cancels the request.
 - Driver score = 0.35 proximity + 0.25 subscription tier + 0.15 activity + 0.10 idle time + 0.15 rating
 - Subscription tier sets the dispatch radius: 5 km (standard), 7 km (Silver), 10 km (Gold), 15 km (Platinum)
 - Retries are driven by a database-backed poller (every 5 seconds) rather than in-memory timers, so a restart does not lose in-flight trips
@@ -96,7 +113,7 @@ The apps call the backend for anything with business logic (auth, trip creation,
 | `rider/` | Rider Expo app (`app/`, `contexts/`, `lib/`, `eas.json`, `app.config.js`) |
 | `driver/` | Driver Expo app (same structure as `rider/`) |
 | `backend/` | Express API: `src/routes`, `src/dispatch`, `src/middleware`, `src/lib` |
-| `backend/supabase/` | SQL migrations `001` to `015`, plus seed and reset scripts |
+| `backend/supabase/` | SQL migrations `001` to `016`, plus seed and reset scripts |
 | `packages/shared/` | Code shared by both apps |
 | `website/`, `website-v2/` | Marketing sites |
 | `pitchdeck/` | Static pitch deck, published to GitHub Pages by `.github/workflows/pages.yml` |
@@ -114,7 +131,7 @@ npm install                          # installs the root workspaces: rider, driv
 npm --prefix backend install         # the backend is not part of the root workspaces
 ```
 
-1. Create a Supabase project and apply `backend/supabase/migrations/001` to `015` in order (Supabase SQL editor or CLI).
+1. Create a Supabase project and apply `backend/supabase/migrations/001` to `016` in order (Supabase SQL editor or CLI). **Apply 016 before starting the updated backend.** If an existing installation has multiple pending offers per trip, review those rows before creating the unique index.
 2. Copy each `.env.example` to `.env` and fill in your own values (see below).
 3. Run the pieces:
 

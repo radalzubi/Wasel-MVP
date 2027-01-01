@@ -123,16 +123,8 @@ app.use('/api/riders',  ridersRouter);
 app.use('/api/explore', exploreRouter);
 
 // ----------------------------------------------------------------
-// P6: Start the DB-based dispatch poller.
-//
-// The poller replaces the in-memory setTimeout recursion that was
-// previously inside dispatchTrip(). Expired pending offers are now
-// detected by a polling query every POLLER_INTERVAL_MS (5 s) and
-// re-dispatched from here.  Because all state lives in the database,
-// this approach survives process restarts and is safe to run on
-// multiple instances (optimistic concurrency on the offer row
-// prevents double-dispatch).
-// ----------------------------------------------------------------
+// Poll pending trips every five seconds. Migration 016 serializes expiry,
+// assignment and acceptance on the trip row, including across server restarts.
 import { startDispatchPoller, startDataCleanupJob } from './dispatch/engine';
 
 app.listen(PORT, () => {

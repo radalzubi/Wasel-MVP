@@ -144,7 +144,7 @@ router.post('/', requireAuth, requireRider, async (req: AuthRequest, res) => {
   recordStatusHistory(trip.id, 'requested');
 
   // Fire dispatch asynchronously
-  dispatchTrip(trip.id, pickup_lat, pickup_lng).catch(console.error);
+  dispatchTrip(trip.id).catch(console.error);
 
   res.status(201).json({ tripId: trip.id, status: 'requested', fare_amount });
 });
@@ -172,56 +172,18 @@ router.post('/:id/accept', requireAuth, requireDriver, async (req: AuthRequest, 
     return res.status(410).json({ error: 'Offer has expired' });
   }
 
-  // Optimistic concurrency guard: only update if the offer is still pending.
-  // Without this, a race between the poller (which expires offers) and the
-  // driver accepting can result in two drivers being assigned to the same trip.
-  const { data: acceptedRows, error: offerUpdateErr } = await supabase
-    .from('trip_offers')
-    .update({ status: 'accepted' })
-    .eq('id', offer.id)
-    .eq('status', 'pending')  // atomic guard — prevents double-processing
-    .select('id');
-
-  if (offerUpdateErr) {
-    console.error('[trips/accept] offer update failed:', offerUpdateErr.message);
-    return res.status(500).json({ error: 'Failed to accept offer' });
-  }
-  if (!acceptedRows?.length) {
-    // Poller expired this offer between our read and this write
-    return res.status(410).json({ error: 'Offer has expired or was already processed' });
-  }
-
-  // Atomic guard: only accept if trip is still 'dispatching'.
-  // Between the offer check above and this update, the rider may cancel or
-  // another instance may have processed this trip — the status guard makes
-  // this transition atomic and prevents resurrecting a cancelled trip.
-  // Bump last_activity_at so restore queries order by real activity, not by
-  // row-birth time (see migration 013 for rationale).
-  const { data: acceptedTripRows, error } = await supabase.from('trips')
-    .update({
-      status: 'accepted',
-      driver_id: req.userId,
-      last_activity_at: new Date().toISOString(),
-    })
-    .eq('id', tripId)
-    .eq('status', 'dispatching')
-    .select('id, rider_id');
-
+  // The preliminary read preserves the existing HTTP errors. The transaction
+  // checks the deadline and both statuses again after acquiring the trip lock.
+  const { data: acceptedTrip, error } = await supabase.rpc('accept_trip_offer', {
+    p_trip_id: tripId, p_driver_id: req.userId,
+  });
   if (error) return res.status(500).json({ error: 'Failed to accept trip' });
-  if (!acceptedTripRows?.length) {
-    return res.status(409).json({ error: 'Trip is no longer available' });
+  if (acceptedTrip.state === 'expired') return res.status(410).json({ error: 'Offer expired or processed' });
+  if (acceptedTrip.state !== 'accepted') {
+    return res.status(409).json({ error: 'Trip or driver is no longer available' });
   }
-
-  // Mark driver as unavailable while on a trip.
-  // became_available_at is cleared (set to null) — idle time stops counting.
-  await supabase.from('drivers')
-    .update({ is_available: false, became_available_at: null })
-    .eq('id', req.userId);
-
-  recordStatusHistory(tripId, 'accepted');
 
   // Notify rider their driver is confirmed.
-  const acceptedTrip = acceptedTripRows[0];
   void Promise.resolve(
     supabase
       .from('riders')
@@ -303,8 +265,14 @@ router.post('/:id/status', requireAuth, async (req: AuthRequest, res) => {
     updates.completed_at = new Date().toISOString();
   }
 
-  const { error } = await supabase.from('trips').update(updates).eq('id', req.params.id);
+  // A stale status read must not overwrite acceptance or another transition.
+  const update = supabase.from('trips').update(updates)
+    .eq('id', req.params.id).eq('status', trip.status);
+  if (isDriver) update.eq('driver_id', req.userId);
+  const { data: changed, error } = await update.select('id');
   if (error) return res.status(500).json({ error: 'Failed to update trip status' });
+
+  if (!changed?.length) return res.status(409).json({ error: 'Trip changed. Refresh and retry.' });
 
   // Write to immutable audit log
   recordStatusHistory(req.params.id, parsed.data.status);
@@ -319,7 +287,7 @@ router.post('/:id/status', requireAuth, async (req: AuthRequest, res) => {
     updateDriverActivityScore(trip.driver_id, true);
   }
 
-  if (parsed.data.status === 'cancelled' && trip.driver_id) {
+  if (parsed.data.status === 'cancelled' && trip.driver_id && trip.status !== 'dispatching') {
     // Free the driver regardless of who cancelled
     await supabase.from('drivers')
       .update({ is_available: true, became_available_at: new Date().toISOString() })
@@ -356,37 +324,17 @@ router.post('/:id/decline', requireAuth, requireDriver, async (req: AuthRequest,
   const tripId = req.params.id;
   if (!isValidUUID(tripId)) return res.status(400).json({ error: 'Invalid trip ID' });
 
-  const { error } = await supabase
-    .from('trip_offers')
+  const { data, error } = await supabase.from('trip_offers')
     .update({ status: 'declined' })
     .eq('trip_id', tripId)
     .eq('driver_id', req.userId)
-    .eq('status', 'pending');
+    .eq('status', 'pending')
+    .select('id');
 
   if (error) return res.status(500).json({ error: 'Failed to decline offer' });
   res.json({ ok: true });
-
-  // Immediately re-dispatch to the next available driver rather than waiting for the
-  // poller's 15s timeout. Declined offers have status='declined' and the poller
-  // only processes status='pending' expired offers, so without this re-dispatch the
-  // trip would be stuck in 'dispatching' forever.
-  // Fetch trip coordinates for re-dispatch (fire-and-forget, don't block the response).
-  void supabase
-    .from('trips')
-    .select('pickup_lat, pickup_lng, status')
-    .eq('id', tripId)
-    .eq('status', 'dispatching') // only re-dispatch if still waiting for a driver
-    .maybeSingle()
-    .then(({ data: trip, error: fetchErr }) => {
-      if (fetchErr) {
-        console.error('[decline] trip-fetch for re-dispatch failed:', fetchErr.message);
-        return;
-      }
-      if (trip?.pickup_lat != null && trip?.pickup_lng != null) {
-        dispatchTrip(tripId, trip.pickup_lat, trip.pickup_lng)
-          .catch((err: unknown) => console.error('[decline] re-dispatch failed for trip', tripId, ':', err));
-      }
-    });
+  // Duplicate or unrelated declines cannot start a fresh round.
+  if (data?.length) dispatchTrip(tripId).catch(err => console.error('[decline]', tripId, err));
 });
 
 // GET /api/trips/any-pending — returns the most recent non-terminal trip for the rider,

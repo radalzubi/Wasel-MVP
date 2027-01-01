@@ -38,7 +38,7 @@ export function bmpScore(
   const proximityScore    = Math.max(0, 1 - distanceKm / tierRadius);
   const subscriptionScore = SUBSCRIPTION_WEIGHTS[driver.subscription_tier];
   const activityScore     = Math.min(1, Math.max(0, driver.activity_score));
-  const idleScore         = Math.min(1, driver.idle_time_minutes / 30);
+  const idleScore         = Math.min(1, Math.max(0, driver.idle_time_minutes / 30));
   // rating: map [1.0, 5.0] → [0.0, 1.0]
   const ratingScore       = Math.min(1, Math.max(0, (driver.average_rating - 1) / 4));
 
